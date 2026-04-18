@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8" />
+    <title>颐康生活-后台管理系统</title>
+    <link href="https://cdn.bootcdn.net/ajax/libs/twitter-bootstrap/5.3.0/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body { padding:20px; background:#f4f7f6; }
+        .card { margin-bottom:20px; box-shadow:0 2px 10px rgba(0,0,0,.08); }
+        .sos-row { background:#ffebee; }
+        .btn-xs { padding:2px 8px; font-size:12px; margin-right:6px; margin-bottom:4px;}
+    </style>
+</head>
+<body>
+<div class="container">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h3>颐康生活 · 后台管理系统</h3>
+        <div>
+            <span id="adminName" class="me-3 text-secondary"></span>
+            <button class="btn btn-outline-danger btn-sm" onclick="logout()">退出</button>
+        </div>
+    </div>
+
+    <!-- 用户管理 -->
+    <div class="card">
+        <div class="card-header bg-primary text-white">👥 用户注册信息管理</div>
+        <div class="card-body">
+            <div class="row g-2 mb-3">
+                <div class="col-md-4"><input id="u_phone" class="form-control" placeholder="按手机号模糊筛选"></div>
+                <div class="col-md-2"><button class="btn btn-primary" onclick="loadUsers()">查询</button></div>
+            </div>
+            <table class="table table-striped">
+                <thead><tr><th>ID</th><th>姓名</th><th>电话</th><th>年龄</th><th>性别</th><th>注册时间</th><th>操作</th></tr></thead>
+                <tbody id="user-list"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- 健康记录 -->
+    <div class="card">
+        <div class="card-header bg-success text-white">❤️ 健康数据管理</div>
+        <div class="card-body">
+            <div class="row g-2 mb-3">
+                <div class="col-md-2"><input id="h_userId" class="form-control" placeholder="用户ID"></div>
+                <div class="col-md-3"><input id="h_start" class="form-control" placeholder="开始时间 2026-01-01 00:00:00"></div>
+                <div class="col-md-3"><input id="h_end" class="form-control" placeholder="结束时间 2026-12-31 23:59:59"></div>
+                <div class="col-md-2"><button class="btn btn-success" onclick="loadHealth()">查询</button></div>
+            </div>
+            <table class="table table-hover">
+                <thead>
+                <tr>
+                    <th>ID</th><th>用户</th><th>电话</th><th>血压</th><th>心率</th><th>血糖</th><th>体重(kg)</th><th>用户备注</th><th>管理员备注</th><th>时间</th><th>操作</th>
+                </tr>
+                </thead>
+                <tbody id="health-list"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- SOS记录 -->
+    <div class="card">
+        <div class="card-header bg-danger text-white">🚨 紧急记录管理</div>
+        <div class="card-body">
+            <div class="row g-2 mb-3">
+                <div class="col-md-2"><input id="s_userId" class="form-control" placeholder="用户ID"></div>
+                <div class="col-md-3"><input id="s_start" class="form-control" placeholder="开始时间 2026-01-01 00:00:00"></div>
+                <div class="col-md-3"><input id="s_end" class="form-control" placeholder="结束时间 2026-12-31 23:59:59"></div>
+                <div class="col-md-2"><button class="btn btn-danger" onclick="loadSos()">查询</button></div>
+            </div>
+            <table class="table table-hover">
+                <thead><tr><th>ID</th><th>用户ID</th><th>用户</th><th>电话</th><th>经纬度</th><th>地址</th><th>状态</th><th>时间</th><th>操作</th></tr></thead>
+                <tbody id="sos-list"></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<script>
+    let usersCache = {};
+    let healthCache = {};
+    let sosCache = {};
+
+    function q(params){
+      const arr=[];
+      for(const k in params){
+        if(params[k]!=='' && params[k]!=null) arr.push(`${k}=${encodeURIComponent(params[k])}`);
+      }
+      return arr.length ? '?' + arr.join('&') : '';
+    }
+
+    function statusText(v){
+      if(v===1) return '已处理';
+      if(v===2) return '已结案';
+      return '未处理';
+    }
+
+    function showNum(v){
+      if(v===null || v===undefined || v==='') return '';
+      return v;
+    }
+
+    async function checkLogin(){
+      const r = await fetch('/admin/me');
+      const res = await r.json();
+      if(res.code !== 200){
+        location.href = '/admin-login.html';
+        return false;
+      }
+      document.getElementById('adminName').innerText = '管理员：' + (res.adminName || '');
+      return true;
+    }
+
+    async function loadUsers(){
+      const phone = document.getElementById('u_phone').value.trim();
+      const r = await fetch('/admin/manage/users' + q({phone}));
+      const res = await r.json();
+      if(res.code!==200) return alert(res.msg||'加载失败');
+
+      usersCache = {};
+      document.getElementById('user-list').innerHTML = (res.data||[]).map(u => {
+        usersCache[u.id] = u;
+        return `<tr>
+          <td>${u.id}</td>
+          <td>${u.name||''}</td>
+          <td>${u.phone||''}</td>
+          <td>${u.age||''}</td>
+          <td>${u.gender==0?'男':'女'}</td>
+          <td>${u.createdAt||''}</td>
+          <td>
+            <button class="btn btn-warning btn-xs" onclick="editUser(${u.id})">编辑</button>
+            <button class="btn btn-info btn-xs" onclick="resetPwd(${u.id})">重置密码</button>
+            <button class="btn btn-danger btn-xs" onclick="deleteUser(${u.id})">删除</button>
+          </td>
+        </tr>`;
+      }).join('');
+    }
+
+    async function editUser(id){
+      const u = usersCache[id];
+      if(!u) return;
+
+      const name = prompt('姓名：', u.name||'');
+      if(name===null) return;
+      const phone = prompt('手机号：', u.phone||'');
+      if(phone===null) return;
+      const age = prompt('年龄：', u.age??0);
+      if(age===null) return;
+      const gender = prompt('性别（0男 1女）：', u.gender??0);
+      if(gender===null) return;
+
+      const r = await fetch('/admin/manage/users/' + id, {
+        method:'PUT',
+        headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({name, phone, age:Number(age), gender:Number(gender)})
+      });
+      const res = await r.json();
+      alert(res.msg||'完成');
+      if(res.code===200) loadUsers();
+    }
+
+    async function resetPwd(id){
+      if(!confirm('确认将该用户密码重置为 123456 ?')) return;
+      const r = await fetch('/admin/manage/users/' + id + '/reset-password', {method:'POST'});
+      const res = await r.json();
+      alert(res.msg||'完成');
+    }
+
+    async function deleteUser(id){
+      if(!confirm('确认删除该用户？')) return;
+      const r = await fetch('/admin/manage/users/' + id, {method:'DELETE'});
+      const res = await r.json();
+      alert(res.msg||'完成');
+      if(res.code===200) loadUsers();
+    }
+
+    async function loadHealth(){
+      const userId=document.getElementById('h_userId').value.trim();
+      const startTime=document.getElementById('h_start').value.trim();
+      const endTime=document.getElementById('h_end').value.trim();
+      const r = await fetch('/admin/manage/health' + q({userId,startTime,endTime}));
+      const res = await r.json();
+      if(res.code!==200) return alert(res.msg||'加载失败');
+
+      healthCache = {};
+      document.getElementById('health-list').innerHTML = (res.data||[]).map(h => {
+        healthCache[h.id] = h;
+        return `<tr>
+          <td>${h.id||''}</td>
+          <td>${h.user_name||''}</td>
+          <td>${h.user_phone||''}</td>
+          <td>${showNum(h.systolic_pressure)}/${showNum(h.diastolic_pressure)}</td>
+          <td>${showNum(h.heart_rate)}</td>
+          <td>${showNum(h.blood_sugar)}</td>
+          <td>${showNum(h.weight)}</td>
+          <td>${h.remark||''}</td>
+          <td>${h.admin_note||''}</td>
+          <td>${h.record_time||''}</td>
+          <td>
+            <button class="btn btn-warning btn-xs" onclick="editHealth(${h.id})">编辑</button>
+            <button class="btn btn-danger btn-xs" onclick="deleteHealth(${h.id})">删除</button>
+          </td>
+        </tr>`;
+      }).join('');
+    }
+
+    async function editHealth(id){
+      const h = healthCache[id];
+      if(!h) return;
+
+      const systolicPressure = prompt('收缩压（systolic_pressure）：', h.systolic_pressure ?? '');
+      if(systolicPressure===null) return;
+      const diastolicPressure = prompt('舒张压（diastolic_pressure）：', h.diastolic_pressure ?? '');
+      if(diastolicPressure===null) return;
+      const heartRate = prompt('心率（heart_rate）：', h.heart_rate ?? '');
+      if(heartRate===null) return;
+      const bloodSugar = prompt('血糖（blood_sugar）：', h.blood_sugar ?? '');
+      if(bloodSugar===null) return;
+      const weight = prompt('体重kg（weight）：', h.weight ?? '');
+      if(weight===null) return;
+
+      const remark = prompt('用户备注（remark）：', h.remark || '');
+      if(remark===null) return;
+      const adminNote = prompt('管理员备注（admin_note）：', h.admin_note || '');
+      if(adminNote===null) return;
+
+      const payload = {
+        systolicPressure: systolicPressure === '' ? null : Number(systolicPressure),
+        diastolicPressure: diastolicPressure === '' ? null : Number(diastolicPressure),
+        heartRate: heartRate === '' ? null : Number(heartRate),
+        bloodSugar: bloodSugar === '' ? null : Number(bloodSugar),
+        weight: weight === '' ? null : Number(weight),
+        remark,
+        adminNote
+      };
+
+      const r = await fetch('/admin/manage/health/' + id, {
+        method:'PUT',
+        headers:{'Content-Type':'application/json'},
+        body: JSON.stringify(payload)
+      });
+      const res = await r.json();
+      alert(res.msg||'完成');
+      if(res.code===200) loadHealth();
+    }
+
+    async function deleteHealth(id){
+      if(!confirm('确认删除该条健康记录？')) return;
+      const r = await fetch('/admin/manage/health/' + id, {method:'DELETE'});
+      const res = await r.json();
+      alert(res.msg||'完成');
+      if(res.code===200) loadHealth();
+    }
+
+    async function loadSos(){
+      const userId=document.getElementById('s_userId').value.trim();
+      const startTime=document.getElementById('s_start').value.trim();
+      const endTime=document.getElementById('s_end').value.trim();
+      const r = await fetch('/admin/manage/sos' + q({userId,startTime,endTime}));
+      const res = await r.json();
+      if(res.code!==200) return alert(res.msg||'加载失败');
+
+      sosCache = {};
+      document.getElementById('sos-list').innerHTML = (res.data||[]).map(s => {
+        sosCache[s.id] = s;
+        return `<tr class="sos-row">
+          <td>${s.id||''}</td>
+          <td>${s.user_id||''}</td>
+          <td>${s.user_name||''}</td>
+          <td>${s.user_phone||''}</td>
+          <td>${s.latitude||''},${s.longitude||''}</td>
+          <td>${s.address||''}</td>
+          <td>${statusText(s.status)}</td>
+          <td>${s.created_at||''}</td>
+          <td>
+            <button class="btn btn-success btn-xs" onclick="setSosStatus(${s.id},1)">设为已处理</button>
+            <button class="btn btn-secondary btn-xs" onclick="setSosStatus(${s.id},2)">设为已结案</button>
+            <button class="btn btn-danger btn-xs" onclick="deleteSos(${s.id})">删除</button>
+          </td>
+        </tr>`;
+      }).join('');
+    }
+
+    async function setSosStatus(id, status){
+      const r = await fetch('/admin/manage/sos/' + id + '/status', {
+        method:'PUT',
+        headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({status})
+      });
+      const res = await r.json();
+      alert(res.msg||'完成');
+      if(res.code===200) loadSos();
+    }
+
+    async function deleteSos(id){
+      if(!confirm('确认删除该条SOS记录？')) return;
+      const r = await fetch('/admin/manage/sos/' + id, {method:'DELETE'});
+      const res = await r.json();
+      alert(res.msg||'完成');
+      if(res.code===200) loadSos();
+    }
+
+    async function logout(){
+      await fetch('/admin/logout',{method:'POST'});
+      location.href='/admin-login.html';
+    }
+
+    window.onload = async ()=>{
+      const ok = await checkLogin();
+      if(!ok) return;
+      loadUsers();
+      loadHealth();
+      loadSos();
+    };
+</script>
+</body>
+</html>

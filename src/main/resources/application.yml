@@ -1,0 +1,27 @@
+server:
+  address: 0.0.0.0
+  port: 8080
+
+# 高德地图配置（需要申请）
+gaode:
+  key: "25737eafc02e63d87cdde626dc84fe69"  # ← 这里填你申请的高德Key
+
+spring:
+  datasource:
+    url: jdbc:mysql://localhost:3306/yikanglife?useSSL=false&allowPublicKeyRetrieval=true&characterEncoding=UTF-8
+    username: root
+    password: 123456
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      maximum-pool-size: 20
+      minimum-idle: 5
+  http:
+    encoding:
+      charset: UTF-8
+      enabled: true
+      force: true
+
+mybatis:
+  configuration:
+    map-underscore-to-camel-case: true
+  mapper-locations: classpath:mapper/*.xml
